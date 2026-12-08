@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The `content-security-policy` header set by `ExSaml.SecurityPlug` ended with a space. Cowboy 2.22 (cowlib 2.23) rejects a response header value that starts or ends with whitespace and answers an empty 500 in its place, so every route behind the plug, the sign-in request and the assertion consumer included, failed after the response had been built
+- `ExSaml.AuthHandler.request_idp/2` answers a 403 `invalid_request unknown IdP` and halts the conn when the `idp_id` is not among the loaded identity providers, as `ExSaml.RouterUtil.check_idp_id/2` does on the router, and logs it. It raised a `MatchError` instead, which the host application turned into a 500 (e.g. an IdP not yet loaded on the node that serves the request)
 
 ## [1.2.0] - 2026-10-28
 

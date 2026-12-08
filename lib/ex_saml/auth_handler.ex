@@ -23,13 +23,28 @@ defmodule ExSaml.AuthHandler do
 
   You do not need to call initiate_sso_req, then send_signin_req: the full processus is
   done.
+
+  An `idp_id` that is not among the loaded identity providers is answered with a 403
+  `invalid_request unknown IdP` and the conn is halted, as `ExSaml.RouterUtil.check_idp_id/2`
+  does on the router.
   """
   def request_idp(conn, idp_id) do
-    conn = put_private(conn, :ex_saml_idp, ExSaml.Helper.get_idp(idp_id))
+    case Helper.get_idp(idp_id) do
+      %IdpData{id: ^idp_id} = idp ->
+        conn
+        |> put_private(:ex_saml_idp, idp)
+        |> do_request_idp(idp)
 
-    %IdpData{id: ^idp_id, idp_metadata: idp_meta, sp_config: sp_cfg} =
-      idp = conn.private[:ex_saml_idp]
+      _unknown ->
+        Logger.error("[ExSaml] request_idp: unknown IdP #{inspect(idp_id)}")
 
+        conn
+        |> send_resp(403, "invalid_request unknown IdP")
+        |> halt()
+    end
+  end
+
+  defp do_request_idp(conn, %IdpData{id: idp_id, idp_metadata: idp_meta, sp_config: sp_cfg} = idp) do
     sp = ensure_sp_uris_set(sp_cfg, conn)
     assertion_key = get_session(conn, "ex_saml_assertion_key")
     relay_state = State.gen_id()
