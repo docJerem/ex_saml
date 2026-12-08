@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `content-security-policy` header set by `ExSaml.SecurityPlug` ended with a space. Cowboy 2.22 (cowlib 2.23) rejects a response header value that starts or ends with whitespace and answers an empty 500 in its place, so every route behind the plug, the sign-in request and the assertion consumer included, failed after the response had been built
+
 ## [1.2.0] - 2026-10-28
 
 ### Added

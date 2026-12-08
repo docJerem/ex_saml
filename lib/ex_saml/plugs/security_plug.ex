@@ -20,6 +20,9 @@ defmodule ExSaml.SecurityPlug do
        report-to /sso/csp-report;
        """
        |> String.replace("\n", " ")
+       # No trailing space: Cowboy 2.22 answers 500 on a header value that
+       # starts or ends with whitespace.
+       |> String.trim()
 
   @doc false
   @spec init(Plug.opts()) :: Plug.opts()
