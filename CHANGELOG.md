@@ -7,10 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-08
+
 ### Fixed
 
-- The `content-security-policy` header set by `ExSaml.SecurityPlug` ended with a space. Cowboy 2.22 (cowlib 2.23) rejects a response header value that starts or ends with whitespace and answers an empty 500 in its place, so every route behind the plug, the sign-in request and the assertion consumer included, failed after the response had been built
-- `ExSaml.AuthHandler.request_idp/2` answers a 403 `invalid_request unknown IdP` and halts the conn when the `idp_id` is not among the loaded identity providers, as `ExSaml.RouterUtil.check_idp_id/2` does on the router, and logs it. It raised a `MatchError` instead, which the host application turned into a 500 (e.g. an IdP not yet loaded on the node that serves the request)
+- The `content-security-policy` header set by `ExSaml.SecurityPlug` ended with a space. Cowboy 2.22 (cowlib 2.23) rejects a response header value that starts or ends with whitespace and answers an empty 500 in its place, so every route behind the plug, the sign-in request and the assertion consumer included, failed after the response had been built (#83)
+- `ExSaml.AuthHandler.request_idp/2` answers a 403 `invalid_request unknown IdP` and halts the conn when the `idp_id` is not among the loaded identity providers, as `ExSaml.RouterUtil.check_idp_id/2` does on the router, and logs it. It raised a `MatchError` instead, which the host application turned into a 500 (e.g. an IdP not yet loaded on the node that serves the request) (#84)
 
 ## [1.2.0] - 2026-10-28
 
@@ -109,6 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unused routes and pre-session create pipeline from Samly
 - Hardcoded Nebulex cache — replaced with delegate pattern
 
+[1.2.1]: https://github.com/docJerem/ex_saml/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/docJerem/ex_saml/compare/v1.1.3...v1.2.0
 [1.1.3]: https://github.com/docJerem/ex_saml/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/docJerem/ex_saml/compare/v1.1.1...v1.1.2
