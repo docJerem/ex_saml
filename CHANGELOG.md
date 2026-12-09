@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-09
+
 ### Fixed
 
 - The SP metadata (`GET /sp/metadata/:idp_id`) of a service provider whose organization or contact name holds a non-ASCII character (e.g. `Sécurité`) was not well-formed: the character went out as a single Latin-1 byte in a document read as UTF-8, which an XML parser rejects. `ExSaml.Helper.sp_metadata/1` now returns the document as a UTF-8 binary, the encoding its signature digest is computed on (#86)
@@ -115,6 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unused routes and pre-session create pipeline from Samly
 - Hardcoded Nebulex cache — replaced with delegate pattern
 
+[1.2.2]: https://github.com/docJerem/ex_saml/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/docJerem/ex_saml/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/docJerem/ex_saml/compare/v1.1.3...v1.2.0
 [1.1.3]: https://github.com/docJerem/ex_saml/compare/v1.1.2...v1.1.3
