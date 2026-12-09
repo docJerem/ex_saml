@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The SP metadata (`GET /sp/metadata/:idp_id`) of a service provider whose organization or contact name holds a non-ASCII character (e.g. `Sécurité`) was not well-formed: the character went out as a single Latin-1 byte in a document read as UTF-8, which an XML parser rejects. `ExSaml.Helper.sp_metadata/1` now returns the document as a UTF-8 binary, the encoding its signature digest is computed on
+- The SP metadata (`GET /sp/metadata/:idp_id`) of a service provider whose organization or contact name holds a non-ASCII character (e.g. `Sécurité`) was not well-formed: the character went out as a single Latin-1 byte in a document read as UTF-8, which an XML parser rejects. `ExSaml.Helper.sp_metadata/1` now returns the document as a UTF-8 binary, the encoding its signature digest is computed on (#86)
 
 ## [1.2.1] - 2026-12-08
 
