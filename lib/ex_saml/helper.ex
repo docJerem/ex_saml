@@ -43,8 +43,14 @@ defmodule ExSaml.Helper do
     "#{sp_base_url}/sp/logout/#{idp_id}" |> String.to_charlist()
   end
 
+  # xmerl exports characters as code points: encoded here, a non-ASCII one (an
+  # organization name with an accent) is UTF-8 on the wire, the encoding the
+  # document declares by default and the one its signature digest is computed on.
+  @spec sp_metadata(Core.SpConfig.t()) :: binary()
   def sp_metadata(sp) do
-    :xmerl.export([Core.Sp.generate_metadata(sp)], :xmerl_xml)
+    [Core.Sp.generate_metadata(sp)]
+    |> :xmerl.export(:xmerl_xml)
+    |> :unicode.characters_to_binary()
   end
 
   def gen_idp_signin_req(sp, idp_metadata, nameid_format) do
