@@ -1066,6 +1066,7 @@ defmodule ExSaml.Core.Saml do
         signed_assertions: sign_ass,
         certificate: cert_bin,
         cert_chain: cert_chain,
+        next_certificate: next_cert_bin,
         entity_id: entity_id,
         consumer_location: consumer_loc,
         logout_location: slo_loc
@@ -1099,32 +1100,38 @@ defmodule ExSaml.Core.Saml do
                 )
               end
 
-          [
-            xmlElement(
-              name: :"md:KeyDescriptor",
-              attributes: [xmlAttribute(name: :use, value: ~c"signing")],
-              content: [
-                xmlElement(
-                  name: :"dsig:KeyInfo",
-                  content: [
-                    xmlElement(name: :"dsig:X509Data", content: x509_elems)
+          # The certificate of a rotation in progress is published beside the
+          # current one: the IdP may already verify and encrypt with either.
+          next_x509_elems =
+            case next_cert_bin do
+              n when is_binary(n) ->
+                [
+                  [
+                    xmlElement(
+                      name: :"dsig:X509Certificate",
+                      content: [xmlText(value: to_charlist(:base64.encode_to_string(n)))]
+                    )
                   ]
-                )
-              ]
-            ),
+                ]
+
+              _ ->
+                []
+            end
+
+          for use <- [~c"signing", ~c"encryption"], elems <- [x509_elems | next_x509_elems] do
             xmlElement(
               name: :"md:KeyDescriptor",
-              attributes: [xmlAttribute(name: :use, value: ~c"encryption")],
+              attributes: [xmlAttribute(name: :use, value: use)],
               content: [
                 xmlElement(
                   name: :"dsig:KeyInfo",
                   content: [
-                    xmlElement(name: :"dsig:X509Data", content: x509_elems)
+                    xmlElement(name: :"dsig:X509Data", content: elems)
                   ]
                 )
               ]
             )
-          ]
+          end
       end
 
     single_logout_elems =

@@ -208,6 +208,7 @@ defmodule ExSaml.Core.Sp do
         signed_assertions: sp.idp_signs_assertions or sp.idp_signs_envelopes,
         certificate: sp.certificate,
         cert_chain: sp.cert_chain,
+        next_certificate: sp.next_certificate,
         consumer_location: sp.consume_uri,
         logout_location: sp.logout_uri,
         entity_id: entity_id
@@ -248,13 +249,17 @@ defmodule ExSaml.Core.Sp do
     success_status = ~c"urn:oasis:names:tc:SAML:2.0:status:Success"
 
     with :ok <- check_status_code(xml, ns, success_status),
-         {:ok, assertion_xml} <- extract_assertion(xml, ns, sp),
-         :ok <- verify_envelope_signature(xml, sp),
-         :ok <- verify_assertion_signature(assertion_xml, sp),
+         {:ok, assertion_xml, decrypted_with} <- extract_assertion(xml, ns, sp),
+         {:ok, envelope_certificate} <- verify_envelope_signature(xml, sp),
+         {:ok, assertion_certificate} <- verify_assertion_signature(assertion_xml, sp),
          {:ok, assertion} <-
            Saml.validate_assertion(assertion_xml, sp.consume_uri, get_entity_id(sp)),
          :ok <- check_duplicate(assertion, xml, duplicate_fun) do
-      {:ok, assertion}
+      signing_certificates =
+        [envelope_certificate, assertion_certificate] |> Enum.reject(&is_nil/1) |> Enum.uniq()
+
+      {:ok,
+       %{assertion | decrypted_with: decrypted_with, signing_certificates: signing_certificates}}
     end
   end
 
@@ -298,19 +303,11 @@ defmodule ExSaml.Core.Sp do
            [{:namespace, ns}]
          ) do
       [encrypted] when Record.is_record(encrypted, :xmlElement) ->
-        try do
-          decrypted = decrypt_assertion(encrypted, sp)
-          true = Record.is_record(decrypted, :xmlElement)
-
-          case :xmerl_xpath.string(~c"/saml:Assertion", decrypted, [{:namespace, ns}]) do
-            [a] -> {:ok, a}
-            _ -> {:error, :bad_assertion}
-          end
-        rescue
-          _ -> {:error, :bad_assertion}
-        catch
-          _, _ -> {:error, :bad_assertion}
-        end
+        # The IdP encrypts with the certificate it holds: the current one, or
+        # the next one once a rotation has given it to the IdP.
+        sp
+        |> decryption_keys()
+        |> Enum.find_value({:error, :bad_assertion}, &decrypt_to_assertion(encrypted, ns, &1))
 
       _ ->
         case :xmerl_xpath.string(
@@ -318,31 +315,50 @@ defmodule ExSaml.Core.Sp do
                xml,
                [{:namespace, ns}]
              ) do
-          [a] when Record.is_record(a, :xmlElement) -> {:ok, a}
+          [a] when Record.is_record(a, :xmlElement) -> {:ok, a, nil}
           _ -> {:error, :bad_assertion}
         end
     end
   end
 
+  defp decryption_keys(%SpConfig{key: key, next_key: next_key}),
+    do: Enum.filter([current: key, next: next_key], fn {_which, key} -> is_tuple(key) end)
+
+  # The whole decryption is tried with a key, not only the key transport: a
+  # wrong key can decrypt an RSA 1.5 `EncryptedKey` to garbage without failing.
+  defp decrypt_to_assertion(encrypted, ns, {which, key}) do
+    decrypted = decrypt_assertion(encrypted, key)
+    true = Record.is_record(decrypted, :xmlElement)
+
+    case :xmerl_xpath.string(~c"/saml:Assertion", decrypted, [{:namespace, ns}]) do
+      [a] -> {:ok, a, which}
+      _ -> nil
+    end
+  rescue
+    _ -> nil
+  catch
+    _, _ -> nil
+  end
+
   defp verify_envelope_signature(xml, sp) do
     if sp.idp_signs_envelopes do
-      case Dsig.verify(xml, sp.trusted_fingerprints) do
-        :ok -> :ok
+      case Dsig.verify_with_certificate(xml, sp.trusted_fingerprints) do
+        {:ok, certificate} -> {:ok, certificate}
         error -> {:error, {:envelope, error}}
       end
     else
-      :ok
+      {:ok, nil}
     end
   end
 
   defp verify_assertion_signature(assertion_xml, sp) do
     if sp.idp_signs_assertions do
-      case Dsig.verify(assertion_xml, sp.trusted_fingerprints) do
-        :ok -> :ok
+      case Dsig.verify_with_certificate(assertion_xml, sp.trusted_fingerprints) do
+        {:ok, certificate} -> {:ok, certificate}
         error -> {:error, {:assertion, error}}
       end
     else
-      :ok
+      {:ok, nil}
     end
   end
 
@@ -487,7 +503,7 @@ defmodule ExSaml.Core.Sp do
   # Decryption helpers
   # ---------------------------------------------------------------------------
 
-  defp decrypt_assertion(xml, %SpConfig{key: private_key}) do
+  defp decrypt_assertion(xml, private_key) do
     xenc_ns = @xenc_ns
 
     [encrypted_data] =

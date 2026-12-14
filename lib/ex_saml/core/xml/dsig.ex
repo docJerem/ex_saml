@@ -385,6 +385,17 @@ defmodule ExSaml.Core.Xml.Dsig do
   """
   @spec verify(record(:xmlElement), [fingerprint()] | :any) :: :ok | {:error, verify_error()}
   def verify(element, fingerprints) do
+    with {:ok, _cert_bin} <- verify_with_certificate(element, fingerprints), do: :ok
+  end
+
+  @doc """
+  Verifies an XML digital signature as `verify/2` does, and returns the
+  certificate (DER) it was verified with: the one among `fingerprints` the
+  signer used.
+  """
+  @spec verify_with_certificate(record(:xmlElement), [fingerprint()] | :any) ::
+          {:ok, binary()} | {:error, verify_error()}
+  def verify_with_certificate(element, fingerprints) do
     ds_ns = @xpath_ns
 
     case :xmerl_xpath.string(
@@ -483,9 +494,11 @@ defmodule ExSaml.Core.Xml.Dsig do
     with {:ok, {spki, cert_bin}} <- extract_public_key_info(element, ds_ns),
          {^key_algorithm, parameters, key_bits} <- spki,
          {:ok, key} <- key_algorithm.public_key(parameters, key_bits),
-         true <- key_algorithm.verify(data, hash_function, sig, key) do
-      check_fingerprints(cert_bin, fingerprints)
+         true <- key_algorithm.verify(data, hash_function, sig, key),
+         :ok <- check_fingerprints(cert_bin, fingerprints) do
+      {:ok, cert_bin}
     else
+      {:error, :cert_not_accepted} = error -> error
       {:error, :missing_certificate} = error -> error
       _ -> {:error, :bad_signature}
     end

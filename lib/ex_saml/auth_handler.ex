@@ -4,7 +4,7 @@ defmodule ExSaml.AuthHandler do
 
   ## Functions
 
-    * `request_idp/2` - Initiates a full SAML SSO request to a specific IdP
+    * `request_idp/3` - Initiates a full SAML SSO request to a specific IdP
     * `send_signin_req/1` - Sends a sign-in request using the IdP from `conn.private[:ex_saml_idp]`
     * `send_signout_req/1` - Sends a sign-out request for the current session
   """
@@ -12,6 +12,7 @@ defmodule ExSaml.AuthHandler do
   require Logger
   import Plug.Conn
   alias ExSaml.{Assertion, Helper, IdpData, RelayStateCache, State, Subject}
+  alias ExSaml.Core.SpConfig
 
   import ExSaml.RouterUtil, only: [ensure_sp_uris_set: 2, send_saml_request: 6, redirect: 3]
 
@@ -27,13 +28,30 @@ defmodule ExSaml.AuthHandler do
   An `idp_id` that is not among the loaded identity providers is answered with a 403
   `invalid_request unknown IdP` and the conn is halted, as `ExSaml.RouterUtil.check_idp_id/2`
   does on the router.
+
+  ## Options
+
+    * `:sp_credentials` - `:current` (default), or `:next` to sign this one request with the
+      service provider's next key and certificate (`next_key` and `next_cert` of its
+      configuration): the request that tests them before they replace the current ones. A
+      service provider with none loaded is answered with a 403 and the conn is halted, never
+      signed with the current key in their place.
   """
-  def request_idp(conn, idp_id) do
-    case Helper.get_idp(idp_id) do
-      %IdpData{id: ^idp_id} = idp ->
+  def request_idp(conn, idp_id, opts \\ []) do
+    with %IdpData{id: ^idp_id} = idp <- Helper.get_idp(idp_id),
+         {:ok, idp} <- with_sp_credentials(idp, Keyword.get(opts, :sp_credentials, :current)) do
+      conn
+      |> put_private(:ex_saml_idp, idp)
+      |> do_request_idp(idp)
+    else
+      :no_next_credentials ->
+        Logger.error(
+          "[ExSaml] request_idp: no next key and certificate loaded for IdP #{inspect(idp_id)}"
+        )
+
         conn
-        |> put_private(:ex_saml_idp, idp)
-        |> do_request_idp(idp)
+        |> send_resp(403, "invalid_request no next service provider credentials")
+        |> halt()
 
       _unknown ->
         Logger.error("[ExSaml] request_idp: unknown IdP #{inspect(idp_id)}")
@@ -41,6 +59,17 @@ defmodule ExSaml.AuthHandler do
         conn
         |> send_resp(403, "invalid_request unknown IdP")
         |> halt()
+    end
+  end
+
+  defp with_sp_credentials(%IdpData{} = idp, :current), do: {:ok, idp}
+
+  # Never the current key in their place: the request is the test of the next
+  # ones, and would pass for a key the IdP has not been given.
+  defp with_sp_credentials(%IdpData{sp_config: sp_config} = idp, :next) do
+    case SpConfig.with_next_credentials(sp_config) do
+      {:ok, sp_config} -> {:ok, %IdpData{idp | sp_config: sp_config}}
+      :error -> :no_next_credentials
     end
   end
 

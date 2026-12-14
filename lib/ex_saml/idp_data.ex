@@ -26,6 +26,7 @@ defmodule ExSaml.IdpData do
             entity_id: "",
             signed_requests: "",
             certs: [],
+            extra_signing_certs: [],
             sso_redirect_url: nil,
             sso_post_url: nil,
             slo_redirect_url: nil,
@@ -53,6 +54,7 @@ defmodule ExSaml.IdpData do
           entity_id: binary(),
           signed_requests: binary(),
           certs: certs(),
+          extra_signing_certs: certs(),
           sso_redirect_url: url(),
           sso_post_url: url(),
           slo_redirect_url: url(),
@@ -124,7 +126,8 @@ defmodule ExSaml.IdpData do
       | id: id,
         sp_id: sp_id,
         base_url: Map.get(opts_map, :base_url),
-        metadata: Map.get(opts_map, :metadata)
+        metadata: Map.get(opts_map, :metadata),
+        extra_signing_certs: extra_signing_certs(opts_map)
     }
     |> set_metadata(opts_map)
     |> set_allowed_target_urls(opts_map)
@@ -136,6 +139,17 @@ defmodule ExSaml.IdpData do
     |> set_boolean_attr(opts_map, :allow_idp_initiated_flow)
     |> set_boolean_attr(opts_map, :remove_saml_encoding)
   end
+
+  # Signing certificates trusted beside the ones of the metadata, in base64
+  # DER as the metadata holds them: the one an IdP is about to sign with,
+  # before its metadata says so.
+  defp extra_signing_certs(%{extra_signing_certs: certs}) when is_list(certs) do
+    certs
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.replace(&1, ~r/\s/, ""))
+  end
+
+  defp extra_signing_certs(_opts_map), do: []
 
   @spec load_metadata(%IdpData{}) :: %IdpData{}
   defp load_metadata(idp_data = %IdpData{metadata: metadata}) when not is_nil(metadata),
@@ -295,7 +309,7 @@ defmodule ExSaml.IdpData do
     ]
 
     md_xml = SweetXml.parse(metadata_xml, xml_opts)
-    signing_certs = get_signing_certs(md_xml)
+    signing_certs = Enum.uniq(get_signing_certs(md_xml) ++ idp_data.extra_signing_certs)
 
     %IdpData{
       idp_data
@@ -387,6 +401,8 @@ defmodule ExSaml.IdpData do
       },
       key: sp_data.key,
       certificate: sp_data.cert,
+      next_key: defined(sp_data.next_key),
+      next_certificate: defined(sp_data.next_cert),
       sp_sign_requests: idp_data.sign_requests,
       sp_sign_metadata: idp_data.sign_metadata,
       idp_signs_envelopes: idp_data.signed_envelopes_in_resp,
@@ -398,6 +414,9 @@ defmodule ExSaml.IdpData do
       entity_id: sp_entity_id
     }
   end
+
+  defp defined(:undefined), do: nil
+  defp defined(value), do: value
 
   @spec get_entity_id(SweetXml.xmlElement()) :: binary()
   def get_entity_id(md_elem) do

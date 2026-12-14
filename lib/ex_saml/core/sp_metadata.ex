@@ -13,6 +13,7 @@ defmodule ExSaml.Core.SpMetadata do
             signed_assertions: true,
             certificate: nil,
             cert_chain: [],
+            next_certificate: nil,
             entity_id: "",
             consumer_location: "",
             logout_location: nil
@@ -24,6 +25,7 @@ defmodule ExSaml.Core.SpMetadata do
           signed_assertions: boolean(),
           certificate: binary() | nil,
           cert_chain: [binary()],
+          next_certificate: binary() | nil,
           entity_id: String.t(),
           consumer_location: String.t(),
           logout_location: String.t() | nil

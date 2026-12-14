@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Rotation of a service provider's key and certificate. A service provider takes an optional `next_cert` (DER binary) and `next_key` (private key record) beside `cert` and `key`: the ones about to replace them. Until they do, the current key signs everything, and:
+  - `ExSaml.AuthHandler.request_idp/3` takes `sp_credentials: :next` to sign one AuthnRequest with the next key and certificate: the sign-in that tests them. A service provider with none loaded is answered with a 403 `invalid_request no next service provider credentials`, never signed with the current key in their place. `ExSaml.Core.SpConfig.with_next_credentials/1` gives that configuration
+  - an encrypted assertion is decrypted with the current key, then the next one: the IdP encrypts with whichever certificate it holds. `ExSaml.Assertion` (and `ExSaml.Core.Assertion`) says which in `decrypted_with` (`:current`, `:next`, `nil` when it was not encrypted)
+  - the SP metadata publishes the next certificate beside the current one, each in its own `KeyDescriptor`, for signing and for encryption
+- `extra_signing_certs` on an identity provider: certificates (base64 DER) trusted beside the signing certificates of its metadata, for the one an IdP is about to sign with before its metadata says so
+- `ExSaml.Assertion` (and `ExSaml.Core.Assertion`) holds in `signing_certificates` the certificates (DER) the signatures of the response and of the assertion were verified with, and `ExSaml.Core.Xml.Dsig.verify_with_certificate/2` returns the one a signature was verified with: which of several trusted certificates an IdP signed with
+
 ## [1.2.2] - 2026-12-09
 
 ### Fixed
