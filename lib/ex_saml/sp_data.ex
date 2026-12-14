@@ -16,6 +16,8 @@ defmodule ExSaml.SpData do
             org_url: "",
             cert: :undefined,
             key: :undefined,
+            next_cert: :undefined,
+            next_key: :undefined,
             valid?: true
 
   @type t :: %__MODULE__{
@@ -30,6 +32,8 @@ defmodule ExSaml.SpData do
           org_url: binary(),
           cert: :undefined | binary(),
           key: :undefined | :RSAPrivateKey,
+          next_cert: :undefined | binary(),
+          next_key: :undefined | tuple(),
           valid?: boolean()
         }
 
@@ -68,6 +72,7 @@ defmodule ExSaml.SpData do
     |> set_id(opts_map)
     |> load_cert(opts_map)
     |> load_key(opts_map)
+    |> load_next(opts_map)
   end
 
   @spec set_id(%SpData{}, map()) :: %SpData{}
@@ -110,6 +115,25 @@ defmodule ExSaml.SpData do
       )
 
       %SpData{sp_data | valid?: false}
+  end
+
+  # The key and certificate a rotation is about to replace `key` and `cert`
+  # with: `next_key` as a private key record and `next_cert` as a DER binary,
+  # both or neither.
+  @spec load_next(%SpData{}, map()) :: %SpData{}
+  defp load_next(%SpData{} = sp_data, %{next_cert: cert, next_key: key})
+       when is_binary(cert) and is_tuple(key) do
+    %SpData{sp_data | next_cert: cert, next_key: key}
+  end
+
+  defp load_next(%SpData{} = sp_data, %{} = opts_map) do
+    if Map.has_key?(opts_map, :next_cert) or Map.has_key?(opts_map, :next_key) do
+      Logger.error(
+        "[ExSaml] SP #{inspect(sp_data.id)}: next_cert (DER binary) and next_key (key record) go together, both ignored"
+      )
+    end
+
+    sp_data
   end
 
   @spec load_key(%SpData{}, map()) :: %SpData{}

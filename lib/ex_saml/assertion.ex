@@ -9,6 +9,11 @@ defmodule ExSaml.Assertion do
   The `ExSaml.get_attribute/2` function can be used as well. This function will
   first look at the `computed` attributes. If the request attribute is not present there,
   it will check in `attributes` next.
+
+  `decrypted_with` and `signing_certificates` say how the assertion was
+  received: the service provider key it was decrypted with (`:current`, `:next`
+  during a rotation of the service provider's key, `nil` when it was not
+  encrypted) and the certificates (DER) its signatures were verified with.
   """
 
   alias ExSaml.Subject
@@ -27,7 +32,9 @@ defmodule ExSaml.Assertion do
             attributes: %{},
             authn: %{},
             computed: %{},
-            idp_id: ""
+            idp_id: "",
+            decrypted_with: nil,
+            signing_certificates: []
 
   @type t :: %__MODULE__{
           version: String.t(),
@@ -39,7 +46,9 @@ defmodule ExSaml.Assertion do
           attributes: %{required(attr_name_t()) => attr_value_t()},
           authn: map,
           computed: %{required(attr_name_t()) => attr_value_t()},
-          idp_id: String.t()
+          idp_id: String.t(),
+          decrypted_with: :current | :next | nil,
+          signing_certificates: [binary()]
         }
 
   def get_from_code(code) do
@@ -66,7 +75,9 @@ defmodule ExSaml.Assertion do
       subject: Subject.from_core(core.subject),
       conditions: core.conditions |> stringize(),
       attributes: core.attributes |> stringize(),
-      authn: core.authn |> stringize()
+      authn: core.authn |> stringize(),
+      decrypted_with: core.decrypted_with,
+      signing_certificates: core.signing_certificates
     }
   end
 

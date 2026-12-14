@@ -86,4 +86,39 @@ defmodule ExSamlSpDataTest do
 
     assert log =~ "Failed load SP keyfile"
   end
+
+  describe "the next key and certificate of a rotation" do
+    setup do
+      %{cert: cert, key: key} =
+        :public_key.pkix_test_root_cert(~c"sp next", key: {:rsa, 2048, 65_537})
+
+      {:ok, next_cert: cert, next_key: key}
+    end
+
+    test "are none by default" do
+      assert %SpData{next_cert: :undefined, next_key: :undefined} =
+               SpData.load_provider(@sp_config1)
+    end
+
+    test "are loaded beside the current ones", %{next_cert: cert, next_key: key} do
+      sp_config = Map.merge(@sp_config1, %{next_cert: cert, next_key: key})
+
+      assert %SpData{next_cert: ^cert, next_key: ^key, valid?: true} =
+               sp_data = SpData.load_provider(sp_config)
+
+      assert sp_data.cert != cert
+      assert sp_data.key != key
+    end
+
+    test "are ignored, and the provider kept, when one comes without the other",
+         %{next_cert: cert} do
+      log =
+        capture_log(fn ->
+          assert %SpData{next_cert: :undefined, next_key: :undefined, valid?: true} =
+                   SpData.load_provider(Map.put(@sp_config1, :next_cert, cert))
+        end)
+
+      assert log =~ "next_cert (DER binary) and next_key (key record) go together"
+    end
+  end
 end

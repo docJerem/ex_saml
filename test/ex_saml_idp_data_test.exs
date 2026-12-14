@@ -301,4 +301,54 @@ defmodule ExSamlIdpDataTest do
     %IdpData{} = idp_data = IdpData.load_provider(idp_config, sps)
     assert idp_data.nameid_format == :unknown
   end
+
+  describe "the next key and certificate of its service provider" do
+    test "are none in its configuration by default", %{sps: sps} do
+      %IdpData{sp_config: sp_config} = IdpData.load_provider(@idp_config1, sps)
+
+      assert sp_config.next_key == nil
+      assert sp_config.next_certificate == nil
+    end
+
+    test "are in its configuration, beside the current ones", %{sps: sps} do
+      %{cert: cert, key: key} =
+        :public_key.pkix_test_root_cert(~c"sp next", key: {:rsa, 2048, 65_537})
+
+      sp = SpData.load_provider(Map.merge(@sp_config1, %{next_cert: cert, next_key: key}))
+
+      %IdpData{sp_config: sp_config, valid?: true} =
+        IdpData.load_provider(@idp_config1, %{sps | "sp1" => sp})
+
+      assert sp_config.next_key == key
+      assert sp_config.next_certificate == cert
+      assert sp_config.key == sp.key
+      assert sp_config.certificate == sp.cert
+    end
+  end
+
+  describe "extra_signing_certs" do
+    test "are trusted beside the signing certificates of the metadata", %{sps: sps} do
+      %{cert: der} = :public_key.pkix_test_root_cert(~c"idp next", key: {:rsa, 2048, 65_537})
+      extra = Base.encode64(der)
+
+      %IdpData{certs: certs, fingerprints: fingerprints} =
+        IdpData.load_provider(@idp_config1, sps)
+
+      idp_config = Map.put(@idp_config1, :extra_signing_certs, [extra])
+      %IdpData{sp_config: sp_config, valid?: true} = idp = IdpData.load_provider(idp_config, sps)
+
+      assert idp.certs == certs ++ [extra]
+      assert {:sha256, :crypto.hash(:sha256, der)} in idp.fingerprints
+      assert Enum.all?(fingerprints, &(&1 in idp.fingerprints))
+      assert sp_config.trusted_fingerprints == idp.fingerprints
+    end
+
+    test "one the metadata already holds is not trusted twice", %{sps: sps} do
+      %IdpData{certs: [cert | _] = certs} = IdpData.load_provider(@idp_config1, sps)
+
+      idp_config = Map.put(@idp_config1, :extra_signing_certs, [cert])
+
+      assert %IdpData{certs: ^certs} = IdpData.load_provider(idp_config, sps)
+    end
+  end
 end

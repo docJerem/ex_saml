@@ -180,6 +180,32 @@ ExSaml.AuthHandler.request_idp(conn, idp_id)
 
 It sends the sign-in request from a controller action, without the intermediate form. An `idp_id` that is not among the loaded identity providers is answered with a 403 and the conn is halted.
 
+### Rotating a Service Provider's Key and Certificate
+
+A service provider is given the key and certificate that are about to replace its own, beside them:
+
+```elixir
+%{
+  id: "my_sp",
+  cert: current_certificate_der,
+  key: current_private_key,
+  next_cert: next_certificate_der,
+  next_key: next_private_key
+}
+```
+
+Until they take over, sign-ins go on as before: the current key signs every request. Meanwhile:
+
+- an encrypted assertion is decrypted with either key, since the IdP encrypts with whichever certificate it holds;
+- the SP metadata publishes both certificates, each in its own `KeyDescriptor`;
+- `ExSaml.AuthHandler.request_idp(conn, idp_id, sp_credentials: :next)` signs one request with the next key and certificate, to test them. Without a next key loaded it answers a 403 and halts the conn, rather than sign with the current key.
+
+The assertion says how it was received: `decrypted_with` is `:current`, `:next` or `nil` (not encrypted), and `signing_certificates` holds the certificates (DER) its signatures were verified with.
+
+For an IdP that signs with a certificate its metadata does not hold yet, `extra_signing_certs: [base64_der]` on the identity provider trusts it beside the ones of the metadata.
+
+Once the test has passed, load the service provider with the next key and certificate as `key` and `cert`, and call `ExSaml.BoostrapProvidersLoader.reload/0`.
+
 ### Initiating Sign-In
 
 ```elixir
